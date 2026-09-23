@@ -4,11 +4,34 @@ on:
   schedule:
     # 毎日 日本時間 午前9時 (UTCの0時) に実行
     - cron: '0 0 * * *'
-  workflow_dispatch: # 手動で実行できるボタンも有効化
+    # 毎週月曜 日本時間 午前9時
+    - cron: '0 0 * * 1'
+    # 毎月1日 日本時間 午前9時
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+    inputs:
+      period:
+        description: Trendingの対象期間
+        required: true
+        default: daily
+        type: choice
+        options:
+          - daily
+          - weekly
+          - monthly
+
+permissions:
+  contents: read
+
+concurrency:
+  # 同日に3つの期間が起動しても、別期間の待機中ジョブを取り消さない。
+  group: trending-${{ github.event.schedule == '0 0 1 * *' && 'monthly' || github.event.schedule == '0 0 * * 1' && 'weekly' || inputs.period || 'daily' }}
+  cancel-in-progress: false
 
 jobs:
   run-script:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -25,4 +48,5 @@ jobs:
       - name: Run script
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python main.py
+          PERIOD: ${{ github.event.schedule == '0 0 1 * *' && 'monthly' || github.event.schedule == '0 0 * * 1' && 'weekly' || inputs.period || 'daily' }}
+        run: python main.py --period "$PERIOD"
